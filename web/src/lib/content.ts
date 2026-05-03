@@ -87,6 +87,34 @@ export async function getEnabledPipelinesSafe(): Promise<
   return safe(getEnabledPipelines, DEFAULT_PIPELINES);
 }
 
+function isDbUnreachable(e: unknown): boolean {
+  // Prisma surfaces "can't reach database" as either a `P1001` known query
+  // error or a `PrismaClientInitializationError` (when the URL itself is
+  // unreachable / unconfigured). Tolerate both — anything else propagates.
+  const err = e as { code?: string; errorCode?: string; name?: string; message?: string };
+  if (err?.code === "P1001" || err?.errorCode === "P1001") return true;
+  if (err?.name === "PrismaClientInitializationError") return true;
+  return false;
+}
+
+/**
+ * Used by API routes that enforce pipeline toggles. Strict-by-default but
+ * tolerates the specific case where the database is *unreachable* — this is
+ * how the Vercel-only deploy works without a configured `DATABASE_URL`. Any
+ * other error (e.g. `P2025` "row not found", schema mismatch, auth failure)
+ * propagates so we don't silently fail-open against a configured-but-broken DB.
+ */
+export async function getEnabledPipelinesForApi(): Promise<
+  Record<string, boolean>
+> {
+  try {
+    return await getEnabledPipelines();
+  } catch (e: unknown) {
+    if (isDbUnreachable(e)) return DEFAULT_PIPELINES;
+    throw e;
+  }
+}
+
 const DEFAULT_LIMITS = {
   guestPerHour: 20,
   userPerHour: 200,
@@ -105,4 +133,14 @@ export async function getLimits(): Promise<Limits> {
 
 export async function getLimitsSafe(): Promise<Limits> {
   return safe(getLimits, DEFAULT_LIMITS);
+}
+
+/** See `getEnabledPipelinesForApi`. */
+export async function getLimitsForApi(): Promise<Limits> {
+  try {
+    return await getLimits();
+  } catch (e: unknown) {
+    if (isDbUnreachable(e)) return DEFAULT_LIMITS;
+    throw e;
+  }
 }

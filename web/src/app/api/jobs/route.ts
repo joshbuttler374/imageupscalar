@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getOrCreateGuestId } from "@/lib/guest";
 import { check, clientIp } from "@/lib/rate-limit";
 import { Pipeline } from "@prisma/client";
-import { getEnabledPipelines, getLimits } from "@/lib/content";
+import { getEnabledPipelinesForApi, getLimitsForApi } from "@/lib/content";
 import { runPipeline, readMeta, type PipelineName } from "@/lib/pipelines";
 import { hashBuffer, store, isStorageConfigured } from "@/lib/blob-storage";
 
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   if (!Object.values(Pipeline).includes(pipelineRaw as Pipeline))
     return new NextResponse("invalid pipeline", { status: 400 });
 
-  const enabled = await getEnabledPipelines();
+  const enabled = await getEnabledPipelinesForApi();
   if (enabled[pipelineRaw] === false) {
     return new NextResponse("pipeline disabled", { status: 403 });
   }
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     return new NextResponse("Rate limit exceeded", { status: 429 });
   }
 
-  const limits = await getLimits();
+  const limits = await getLimitsForApi();
   const filename = (file as File).name ?? "upload.png";
   const sizeMb = file.size / 1024 / 1024;
   if (sizeMb > limits.maxFileSizeMb) {

@@ -76,7 +76,13 @@ export type CurrentUser = {
 };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return null;
-  return session.user as CurrentUser;
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) return null;
+    return session.user as CurrentUser;
+  } catch {
+    // No session cookie + DB unreachable shouldn't crash the request — guest
+    // mode is the safe fallback.
+    return null;
+  }
 }
