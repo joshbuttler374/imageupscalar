@@ -1,8 +1,15 @@
 import { prisma } from "@/lib/prisma";
 
-// Wrap each call in a safe fallback. If the DB is unreachable (Vercel build,
-// CI without seed, local dev without docker-compose), pages render with their
-// fallback content rather than crashing.
+// Two flavours of every reader:
+//
+// * Strict — propagates DB errors. API routes that enforce security policy
+//   (e.g. pipeline toggles, rate / size limits) MUST use these so a transient
+//   DB outage produces a 5xx instead of silently fail-open with permissive
+//   defaults.
+//
+// * Safe — wraps the call in try/catch and returns a fallback. Used by server
+//   components rendering pages so the UI always has *something* to show even
+//   when the DB is down (e.g. during Vercel build before envs are wired in).
 
 async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
@@ -11,6 +18,8 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
     return fallback;
   }
 }
+
+// ---- Page-rendering helpers (always safe) ----
 
 export async function getContent<T = unknown>(
   key: string,
@@ -40,6 +49,19 @@ export async function getActiveBanner() {
   );
 }
 
+export async function getExamples() {
+  return safe(
+    () =>
+      prisma.examplePair.findMany({
+        where: { visible: true },
+        orderBy: { order: "asc" },
+      }),
+    [] as Awaited<ReturnType<typeof prisma.examplePair.findMany>>,
+  );
+}
+
+// ---- Security-relevant helpers (strict by default, safe variants for pages) ----
+
 const DEFAULT_PIPELINES: Record<string, boolean> = {
   UPSCALE_2X: true,
   UPSCALE_4X: true,
@@ -49,13 +71,17 @@ const DEFAULT_PIPELINES: Record<string, boolean> = {
   SHARPEN: true,
 };
 
-export async function getEnabledPipelines() {
-  return safe(async () => {
-    const row = await prisma.setting.findUnique({
-      where: { key: "pipelines.enabled" },
-    });
-    return (row?.value as Record<string, boolean>) ?? DEFAULT_PIPELINES;
-  }, DEFAULT_PIPELINES);
+export async function getEnabledPipelines(): Promise<Record<string, boolean>> {
+  const row = await prisma.setting.findUnique({
+    where: { key: "pipelines.enabled" },
+  });
+  return (row?.value as Record<string, boolean>) ?? DEFAULT_PIPELINES;
+}
+
+export async function getEnabledPipelinesSafe(): Promise<
+  Record<string, boolean>
+> {
+  return safe(getEnabledPipelines, DEFAULT_PIPELINES);
 }
 
 const DEFAULT_LIMITS = {
@@ -67,20 +93,13 @@ const DEFAULT_LIMITS = {
   maxFileSizeMb: 25,
 };
 
-export async function getLimits() {
-  return safe(async () => {
-    const row = await prisma.setting.findUnique({ where: { key: "limits" } });
-    return (row?.value as typeof DEFAULT_LIMITS) ?? DEFAULT_LIMITS;
-  }, DEFAULT_LIMITS);
+export type Limits = typeof DEFAULT_LIMITS;
+
+export async function getLimits(): Promise<Limits> {
+  const row = await prisma.setting.findUnique({ where: { key: "limits" } });
+  return (row?.value as Limits) ?? DEFAULT_LIMITS;
 }
 
-export async function getExamples() {
-  return safe(
-    () =>
-      prisma.examplePair.findMany({
-        where: { visible: true },
-        orderBy: { order: "asc" },
-      }),
-    [] as Awaited<ReturnType<typeof prisma.examplePair.findMany>>,
-  );
+export async function getLimitsSafe(): Promise<Limits> {
+  return safe(getLimits, DEFAULT_LIMITS);
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Pipeline } from "@prisma/client";
+import { getEnabledPipelines } from "@/lib/content";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,12 @@ export async function POST(req: NextRequest) {
     inputHash: string;
     fileSize: number;
   };
+  // Enforce admin-disabled pipelines strictly. If the DB is unreachable, fail
+  // closed with a 503 rather than silently letting requests through.
+  const enabled = await getEnabledPipelines();
+  if (enabled[body.pipeline] === false) {
+    return new NextResponse("pipeline disabled", { status: 403 });
+  }
   const job = await prisma.job.create({
     data: {
       apiKeyId: body.apiKeyId,
