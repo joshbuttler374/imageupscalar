@@ -29,6 +29,28 @@ credits, no ads — fair-use rate limiting only.
 
 ## Architecture
 
+There are two supported deployment shapes, both 100% free.
+
+### A. Vercel-only (recommended for free tier — zero servers)
+
+```
+┌──────────────────────┐         ┌──────────────────────┐
+│  Vercel Function     │  Prisma │  Supabase            │
+│  (Next.js + sharp)   │────────▶│  Postgres + Storage  │
+└──────────────────────┘         └──────────────────────┘
+```
+
+* Image processing runs **synchronously inside the Next.js API route** using
+  `sharp` (Lanczos upscale, sharpen, restore, face-enhance stub). No separate
+  worker, no queue, no Redis.
+* Storage is **Supabase Storage** (1GB free) for input/output blobs and
+  **Supabase Postgres** (500MB free) for everything else.
+* Suitable for the upscale / sharpen / restore / face-enhance pipelines. The
+  background-removal pipeline is gated behind shape B because it needs a real
+  segmentation model.
+
+### B. Self-hosted with Real-ESRGAN / GFPGAN / rembg (advanced)
+
 ```
 ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐
 │ Next.js  │───▶│ FastAPI  │───▶│  Redis   │───▶│  Celery  │
@@ -43,11 +65,14 @@ credits, no ads — fair-use rate limiting only.
 ```
 
 * **`web/`** — Next.js 14 App Router. Public site, auth, dashboard, **admin CMS**,
-  Prisma ORM, NextAuth, internal "create-job" route that proxies to FastAPI.
-* **`api/`** — FastAPI service. Exposes the public developer API, accepts uploads,
-  enqueues Celery tasks, serves status & downloads.
-* **`worker/`** — Celery worker entrypoint. Loads the AI pipelines and processes jobs
-  off the Redis queue. Same code base as `api/`.
+  Prisma ORM, NextAuth. With `API_BASE_URL` unset (the default), the upload
+  route processes images locally via `sharp`. With `API_BASE_URL` pointing at a
+  FastAPI deploy, it forwards to the queue instead.
+* **`api/`** — FastAPI service. Exposes the public developer API
+  (`/api/v1/upscale|status|download`), accepts uploads, enqueues Celery tasks.
+* **`worker/`** — Celery worker entrypoint. Loads the AI pipelines (Real-ESRGAN,
+  GFPGAN, rembg, DeOldify) when the `[ai]` extra is installed and processes
+  jobs off the Redis queue.
 
 ## Quickstart (local)
 

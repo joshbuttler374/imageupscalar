@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
   ImageUp,
@@ -28,26 +28,59 @@ type Pipeline =
   | "RESTORE"
   | "SHARPEN";
 
+type JobStatus = "PROCESSING" | "COMPLETED" | "FAILED" | "DELETED";
+
 type Job = {
   id: string;
-  status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "DELETED";
+  status: JobStatus;
   pipeline: Pipeline;
-  inputUrl?: string;
+  inputUrl: string;
   outputUrl?: string;
   errorMessage?: string;
   createdAt: string;
   fileName: string;
   fileSize: number;
+  inputWidth?: number;
+  inputHeight?: number;
+  outputWidth?: number;
+  outputHeight?: number;
+  durationMs?: number;
+};
+
+type ProcessResponse = {
+  id: string | null;
+  status: "COMPLETED";
+  pipeline: Pipeline;
+  fileName: string;
+  fileSize: number;
+  inputWidth: number;
+  inputHeight: number;
+  outputWidth: number;
+  outputHeight: number;
+  durationMs: number;
+  outputUrl: string | null;
+  outputDataUrl: string;
+  storageMode: "supabase" | "r2" | null;
+  createdAt: string;
 };
 
 const PIPELINE_LABELS: Record<Pipeline, string> = {
   UPSCALE_2X: "2× Upscale",
   UPSCALE_4X: "4× Upscale",
-  FACE_ENHANCE: "Face Enhancement (GFPGAN)",
+  FACE_ENHANCE: "Face Enhancement",
   BG_REMOVE: "Background Remover",
   RESTORE: "Old Photo Restoration",
   SHARPEN: "Sharpen",
 };
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 export function UploadStudio({
   enabled,
@@ -86,22 +119,69 @@ export function UploadStudio({
       }
 
       setSubmitting(true);
-      const created: Job[] = [];
       try {
         for (const file of accepted) {
-          const fd = new FormData();
-          fd.set("file", file);
-          fd.set("pipeline", pipeline);
-          const res = await fetch("/api/jobs", { method: "POST", body: fd });
-          if (!res.ok) {
-            const msg = await res.text();
-            setError(`Upload failed: ${msg}`);
-            continue;
+          const inputUrl = await readAsDataUrl(file);
+          const tempId = `tmp-${Date.now()}-${file.name}`;
+          const placeholder: Job = {
+            id: tempId,
+            status: "PROCESSING",
+            pipeline,
+            inputUrl,
+            createdAt: new Date().toISOString(),
+            fileName: file.name,
+            fileSize: file.size,
+          };
+          setJobs((prev) => [placeholder, ...prev]);
+
+          try {
+            const fd = new FormData();
+            fd.set("file", file);
+            fd.set("pipeline", pipeline);
+            const res = await fetch("/api/jobs", {
+              method: "POST",
+              body: fd,
+            });
+            if (!res.ok) {
+              const msg = await res.text();
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === tempId
+                    ? { ...j, status: "FAILED", errorMessage: msg || `HTTP ${res.status}` }
+                    : j,
+                ),
+              );
+              setError(`Upload failed: ${msg}`);
+              continue;
+            }
+            const result = (await res.json()) as ProcessResponse;
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === tempId
+                  ? {
+                      ...j,
+                      id: result.id ?? tempId,
+                      status: "COMPLETED",
+                      outputUrl: result.outputUrl ?? result.outputDataUrl,
+                      inputWidth: result.inputWidth,
+                      inputHeight: result.inputHeight,
+                      outputWidth: result.outputWidth,
+                      outputHeight: result.outputHeight,
+                      durationMs: result.durationMs,
+                    }
+                  : j,
+              ),
+            );
+          } catch (e) {
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === tempId
+                  ? { ...j, status: "FAILED", errorMessage: (e as Error).message }
+                  : j,
+              ),
+            );
           }
-          const job = (await res.json()) as Job;
-          created.push(job);
         }
-        setJobs((prev) => [...created, ...prev]);
       } finally {
         setSubmitting(false);
       }
@@ -116,33 +196,13 @@ export function UploadStudio({
     multiple: true,
   });
 
-  // Poll active jobs
-  useEffect(() => {
-    const active = jobs.filter(
-      (j) => j.status === "PENDING" || j.status === "PROCESSING",
-    );
-    if (active.length === 0) return;
-    const interval = setInterval(async () => {
-      const ids = active.map((j) => j.id).join(",");
-      try {
-        const res = await fetch(`/api/jobs/poll?ids=${ids}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const updates = (await res.json()) as Job[];
-        setJobs((prev) =>
-          prev.map((j) => updates.find((u) => u.id === j.id) ?? j),
-        );
-      } catch {
-        // ignore transient
-      }
-    }, 1500);
-    return () => clearInterval(interval);
-  }, [jobs]);
-
   async function deleteJob(id: string) {
     setJobs((prev) =>
       prev.map((j) => (j.id === id ? { ...j, status: "DELETED" } : j)),
     );
-    await fetch(`/api/jobs/${id}`, { method: "DELETE" });
+    if (!id.startsWith("tmp-")) {
+      await fetch(`/api/jobs/${id}`, { method: "DELETE" }).catch(() => {});
+    }
     setJobs((prev) => prev.filter((j) => j.id !== id));
   }
 
@@ -246,7 +306,7 @@ function JobCard({
   return (
     <Card>
       <div className="aspect-video w-full overflow-hidden rounded-t-xl bg-black/40">
-        {isDone && job.inputUrl ? (
+        {isDone ? (
           <ReactCompareSlider
             itemOne={
               <ReactCompareSliderImage
@@ -262,15 +322,13 @@ function JobCard({
             }
             style={{ height: "100%", width: "100%" }}
           />
-        ) : job.inputUrl ? (
+        ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={job.inputUrl}
             alt={job.fileName}
             className="h-full w-full object-cover opacity-70"
           />
-        ) : (
-          <div className="h-full w-full shimmer" />
         )}
       </div>
       <CardContent className="p-4 space-y-3">
@@ -281,6 +339,13 @@ function JobCard({
             </div>
             <div className="text-xs text-muted-fg">
               {PIPELINE_LABELS[job.pipeline]} · {formatBytes(job.fileSize)}
+              {job.outputWidth ? (
+                <>
+                  {" · "}
+                  {job.inputWidth}×{job.inputHeight} → {job.outputWidth}×
+                  {job.outputHeight}
+                </>
+              ) : null}
             </div>
           </div>
           <StatusBadge status={job.status} />
@@ -288,7 +353,7 @@ function JobCard({
         <div className="flex items-center gap-2">
           {isDone ? (
             <Button asChild size="sm" variant="secondary">
-              <a href={job.outputUrl} download>
+              <a href={job.outputUrl} download={`upscaled-${job.fileName}.png`}>
                 <Download className="h-4 w-4" />
                 Download
               </a>
@@ -322,6 +387,5 @@ function StatusBadge({ status }: { status: Job["status"] }) {
   if (status === "COMPLETED") return <Badge variant="success">Done</Badge>;
   if (status === "FAILED") return <Badge variant="warn">Failed</Badge>;
   if (status === "PROCESSING") return <Badge variant="info">Processing</Badge>;
-  if (status === "DELETED") return <Badge>Deleted</Badge>;
-  return <Badge variant="outline">Queued</Badge>;
+  return <Badge variant="outline">{status}</Badge>;
 }

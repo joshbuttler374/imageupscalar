@@ -127,7 +127,10 @@ async function main() {
         UPSCALE_2X: true,
         UPSCALE_4X: true,
         FACE_ENHANCE: true,
-        BG_REMOVE: true,
+        // Disabled by default: BG_REMOVE requires the self-hosted FastAPI
+        // backend with the [ai] extras (rembg). Toggle in /admin/pipelines
+        // once the worker is wired up.
+        BG_REMOVE: false,
         RESTORE: true,
         SHARPEN: true,
       } satisfies Record<Pipeline, boolean>,

@@ -1,74 +1,117 @@
 # Deployment
 
-## Production stack
+The repo supports two deployment shapes, both 100% free. Pick one.
+
+## Shape A — Vercel-only (recommended, $0/mo, no card required)
+
+You only need two free accounts: **Vercel** (frontend + serverless function) and
+**Supabase** (Postgres + Object Storage). Image processing runs synchronously
+inside the Vercel function using `sharp`, so there's no separate FastAPI/Celery
+host to operate.
+
+### 1. Supabase (free, no credit card)
+
+1. Sign up at https://supabase.com and create a new project named
+   `imageupscalar`. Pick a region close to your Vercel region.
+2. **Database → Connection string → URI** — copy the *pooled* connection string.
+   It looks like:
+   ```
+   postgresql://postgres.xxxxx:PASSWORD@aws-0-region.pooler.supabase.com:6543/postgres
+   ```
+   This is your `DATABASE_URL`. Append `?pgbouncer=true&connection_limit=1`.
+3. **Database → Connection string → URI (Direct)** — copy the *direct* connection
+   string (port 5432). This is `DIRECT_URL`. Used by Prisma for migrations.
+4. **Project Settings → API** — copy the **service_role** key. This is
+   `SUPABASE_SERVICE_ROLE_KEY`.  Copy the **Project URL** as `SUPABASE_URL`.
+5. **Storage → New bucket** — name it `imageupscalar` and tick "Public bucket"
+   so processed images are downloadable via signed-public URLs.
+
+Run the schema + seed (locally, against the new DB):
+```bash
+cd web
+DATABASE_URL=... DIRECT_URL=... npx prisma db push
+DATABASE_URL=... DIRECT_URL=... npx prisma db seed
+```
+
+### 2. Vercel
+
+1. Connect this repo as a project in https://vercel.com (root directory: `web`).
+2. **Project Settings → Environment Variables** — add:
+   ```
+   DATABASE_URL=postgresql://...?pgbouncer=true&connection_limit=1
+   DIRECT_URL=postgresql://...
+   SUPABASE_URL=https://xxxx.supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=eyJhbGc...
+   SUPABASE_BUCKET=imageupscalar
+   NEXTAUTH_SECRET=$(openssl rand -base64 32)
+   NEXTAUTH_URL=https://your-vercel-domain.vercel.app
+   INTERNAL_API_TOKEN=$(openssl rand -hex 32)
+   ADMIN_EMAILS=you@example.com
+   # leave API_BASE_URL UNSET to use the in-Vercel sharp pipeline
+   ```
+3. (Optional) Add `GOOGLE_CLIENT_ID/SECRET` and `RESEND_API_KEY/EMAIL_FROM` to
+   enable login. Without them, the app stays in guest mode (still fully usable).
+4. Deploy. The build runs `prisma generate` automatically.
+
+### 3. Verify
+
+```bash
+curl -X POST -F "pipeline=UPSCALE_2X" -F "file=@photo.jpg" \
+  https://your-domain.vercel.app/api/jobs
+# → 200 OK with { id, status: "COMPLETED", outputUrl, outputDataUrl, ... }
+```
+
+### Caveats of shape A
+
+* The `BG_REMOVE` pipeline is **disabled by default** — it needs a real
+  segmentation model. Stay on shape A or switch to shape B once you self-host.
+* Vercel Hobby has a 60s function timeout and 1024MB memory. 4× upscale of a
+  ~5MP image fits comfortably; 4× upscale of a 25MP image will time out. If you
+  expect very large inputs, lower `limits.maxFileSizeMb` in `/admin/pipelines`.
+* All processing is CPU-only; quality is `sharp`'s Lanczos3 + unsharp mask. For
+  Real-ESRGAN-grade results, switch to shape B.
+
+---
+
+## Shape B — Self-hosted FastAPI + Celery + GPU/CPU worker
+
+Use this if you want the genuine Real-ESRGAN, GFPGAN, rembg, and DeOldify
+pipelines.
+
+### Stack
 
 * **Frontend** — Vercel
-* **Backend (FastAPI + worker)** — Railway, Render, or Fly.io
-* **Database** — Supabase Postgres (Prisma-compatible)
+* **Backend (FastAPI + worker)** — Fly.io, Railway, Render, or your own box
+* **Database** — Supabase Postgres
 * **Object storage** — Cloudflare R2 (S3-compatible)
-* **Redis** — Upstash (REST + redis-cli compatible)
+* **Redis** — Upstash REST or self-hosted
 
-Everything fits on the providers' free tiers for low-traffic instances.
+### Steps
 
-## Step-by-step
+1. Repeat shape A steps 1 & 2.
+2. Cloudflare R2: create a bucket, generate an API token, set
+   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`,
+   `R2_PUBLIC_URL` in both Vercel **and** the API host.
+3. Upstash: create a Redis instance, copy the connection URL into `REDIS_URL`
+   on the API host.
+4. Deploy `api/` to your chosen backend host. Build command:
+   ```bash
+   pip install -e .[ai]   # ~2GB, includes torch + realesrgan + gfpgan + rembg
+   ```
+   Run two processes:
+   * Web: `uvicorn app.main:app --host 0.0.0.0 --port 8000`
+   * Worker: `celery -A app.celery_app worker -l info -Q upscale`
+5. Set `API_BASE_URL=https://your-api-host` and a matching `INTERNAL_API_TOKEN`
+   on Vercel. The Next.js upload route detects `API_BASE_URL` and forwards to
+   FastAPI instead of running sharp locally.
+6. Toggle `BG_REMOVE: true` in `/admin/pipelines`.
 
-### 1. Database (Supabase)
+### Worker image size note
 
-1. Create a Supabase project.
-2. Copy the **Pooled Transaction-mode** connection string into `DATABASE_URL`
-   and the direct (non-pooled) one into `DIRECT_URL`. Append
-   `?pgbouncer=true&connection_limit=1` to `DATABASE_URL`.
-3. Run `cd web && npx prisma db push && npx prisma db seed`.
+The full `[ai]` extra pulls ~2GB of model weights on first run. Render's free
+tier has 1GB RAM and will OOM on the bigger models. Either:
 
-### 2. Storage (Cloudflare R2)
-
-1. Create an R2 bucket called `imageupscalar` (or anything).
-2. Generate an R2 API token; copy the access key, secret, and account ID into
-   `.env`.
-3. (Optional) attach a Cloudflare custom domain to the bucket and set
-   `R2_PUBLIC_BASE_URL` so output images can be served straight from R2.
-
-### 3. Redis (Upstash)
-
-1. Create a Redis database in Upstash.
-2. Copy the redis-cli URL into `REDIS_URL`.
-3. Copy the REST URL/token into `UPSTASH_REDIS_REST_URL` /
-   `UPSTASH_REDIS_REST_TOKEN` (used by the rate limiter).
-
-### 4. Frontend (Vercel)
-
-1. Import the repo on Vercel. Set the **Root Directory** to `web`.
-2. Build command: `npm run build`. Install command: `npm install`.
-3. Environment variables: copy from `.env.example` (DATABASE_URL,
-   NEXTAUTH_*, GOOGLE_*, RESEND_*, INTERNAL_API_TOKEN, API_BASE_URL,
-   NEXT_PUBLIC_API_BASE_URL, R2_*, UPSTASH_*, ADMIN_EMAILS).
-4. Deploy.
-
-### 5. Backend & worker (Railway)
-
-The repo includes a Dockerfile under `api/`. Two services off the same image:
-
-| Service | Start command |
-|---------|---------------|
-| `api`    | `uvicorn app.main:app --host 0.0.0.0 --port 8000` |
-| `worker` | `celery -A app.celery_app worker -l info -Q default,upscale` |
-
-Both need the same environment variables — at minimum:
-`DATABASE_URL`, `REDIS_URL`, `INTERNAL_API_TOKEN`, `WEB_BASE_URL`,
-`R2_*`, and `AI_BACKEND=real` once you've installed the `[ai]` extra
-(`pip install -e .[ai]` inside the worker container).
-
-For real-AI mode, prefer a worker with at least 4 GB RAM and ideally an
-NVIDIA GPU (CUDA). The pipelines run on CPU in `stub` mode out of the box.
-
-### 6. Smoke test
-
-```
-curl -X POST https://your-vercel-domain/api/v1/upscale \
-  -H "Authorization: Bearer iuk_xxx" \
-  -F "file=@./test.png" \
-  -F "pipeline=UPSCALE_2X"
-```
-
-Expect a JSON `{ "id": "...", "status": "PENDING" }`. Poll
-`/api/v1/status/{id}` until `COMPLETED`, then GET `/api/v1/download/{id}`.
+* Use Fly.io's pay-as-you-go tier (cheap; ~$3/mo for a 1GB-RAM VM).
+* Restrict the worker to `UPSCALE_2X` and `SHARPEN` only by editing
+  `api/app/pipelines/__init__.py` to skip the heavyweight imports.
+* Run the worker on a Hugging Face Space with ZeroGPU (free, GPU-backed).

@@ -66,7 +66,10 @@ const DEFAULT_PIPELINES: Record<string, boolean> = {
   UPSCALE_2X: true,
   UPSCALE_4X: true,
   FACE_ENHANCE: true,
-  BG_REMOVE: true,
+  // BG_REMOVE requires the self-hosted FastAPI backend with [ai] extras (rembg)
+  // — disabled by default so the free Vercel-only deploy doesn't surface a
+  // pipeline that will throw at processing time.
+  BG_REMOVE: false,
   RESTORE: true,
   SHARPEN: true,
 };
