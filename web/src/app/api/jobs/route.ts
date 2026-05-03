@@ -84,11 +84,13 @@ export async function POST(req: NextRequest) {
   let outputBuffer: Buffer;
   let outputW = 0;
   let outputH = 0;
+  let provider: "replicate" | "hf-space" | "sharp" = "sharp";
   try {
     const result = await runPipeline(pipelineRaw as PipelineName, inputBuffer);
     outputBuffer = result.buffer;
     outputW = result.width;
     outputH = result.height;
+    provider = result.provider;
   } catch (e) {
     if (jobId) {
       await prisma.job
@@ -157,6 +159,7 @@ export async function POST(req: NextRequest) {
     outputWidth: outputW,
     outputHeight: outputH,
     durationMs,
+    provider,
     outputUrl: stored?.url ?? null,
     outputDataUrl: dataUrl,
     storageMode: isStorageConfigured(),

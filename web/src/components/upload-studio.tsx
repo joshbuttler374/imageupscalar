@@ -45,6 +45,7 @@ type Job = {
   outputWidth?: number;
   outputHeight?: number;
   durationMs?: number;
+  provider?: "replicate" | "hf-space" | "sharp";
 };
 
 type ProcessResponse = {
@@ -58,6 +59,7 @@ type ProcessResponse = {
   outputWidth: number;
   outputHeight: number;
   durationMs: number;
+  provider: "replicate" | "hf-space" | "sharp";
   outputUrl: string | null;
   outputDataUrl: string;
   storageMode: "supabase" | "r2" | null;
@@ -168,6 +170,7 @@ export function UploadStudio({
                       outputWidth: result.outputWidth,
                       outputHeight: result.outputHeight,
                       durationMs: result.durationMs,
+                      provider: result.provider,
                     }
                   : j,
               ),
@@ -344,6 +347,29 @@ function JobCard({
                   {" · "}
                   {job.inputWidth}×{job.inputHeight} → {job.outputWidth}×
                   {job.outputHeight}
+                </>
+              ) : null}
+              {job.provider ? (
+                <>
+                  {" · "}
+                  <span
+                    className={
+                      job.provider === "sharp"
+                        ? "text-amber-300"
+                        : "text-emerald-300"
+                    }
+                    title={
+                      job.provider === "sharp"
+                        ? "Algorithmic fallback (no AI provider configured)"
+                        : `Real AI: ${job.provider}`
+                    }
+                  >
+                    {job.provider === "replicate"
+                      ? "Real-ESRGAN (Replicate)"
+                      : job.provider === "hf-space"
+                        ? "Real-ESRGAN (HF Space)"
+                        : "sharp (algorithmic)"}
+                  </span>
                 </>
               ) : null}
             </div>
