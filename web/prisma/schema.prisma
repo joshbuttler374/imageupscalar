@@ -1,0 +1,209 @@
+// imageupscalar — database schema
+// All persistence (auth, jobs, CMS content, settings) is centralized here.
+// Run `prisma db push` for dev or `prisma migrate dev` for migrations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------- NextAuth ----------
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  role          Role      @default(USER)
+  createdAt     DateTime  @default(now())
+
+  accounts Account[]
+  sessions Session[]
+  jobs     Job[]
+  apiKeys  ApiKey[]
+}
+
+// ---------- Jobs ----------
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  DELETED
+}
+
+enum Pipeline {
+  UPSCALE_2X
+  UPSCALE_4X
+  FACE_ENHANCE
+  BG_REMOVE
+  RESTORE
+  SHARPEN
+}
+
+model Job {
+  id            String    @id @default(cuid())
+  userId        String?
+  guestId       String?
+  apiKeyId      String?
+
+  pipeline      Pipeline
+  status        JobStatus @default(PENDING)
+
+  // storage keys (R2 or local) — not URLs
+  inputKey      String
+  outputKey     String?
+
+  inputHash     String?
+  fileSize      Int?
+  inputWidth    Int?
+  inputHeight   Int?
+  outputWidth   Int?
+  outputHeight  Int?
+
+  // free-form options sent to the worker
+  options       Json?
+  errorMessage  String?
+
+  createdAt     DateTime  @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+
+  // soft-delete tombstone (manual delete sets DELETED + nulls outputKey)
+  deletedAt     DateTime?
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  apiKey ApiKey? @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([guestId, createdAt])
+  @@index([inputHash])
+  @@index([status])
+}
+
+// ---------- API Keys ----------
+
+model ApiKey {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  prefix      String   // first 8 chars for display
+  hash        String   @unique
+  rateLimit   Int      @default(1000) // requests per hour
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobs Job[]
+}
+
+// ---------- CMS / Site content ----------
+// Single-row JSON blobs keyed by `key`. Edited from /admin.
+
+model ContentBlock {
+  id        String   @id @default(cuid())
+  key       String   @unique // e.g. "hero", "seo.home", "cta.footer"
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
+model Feature {
+  id          String   @id @default(cuid())
+  slug        String   @unique // matches Pipeline-ish key for toggling
+  title       String
+  description String
+  icon        String   // lucide icon name
+  order       Int      @default(0)
+  enabled     Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}
+
+model ExamplePair {
+  id        String   @id @default(cuid())
+  title     String
+  beforeUrl String
+  afterUrl  String
+  pipeline  Pipeline
+  order     Int      @default(0)
+  visible   Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Banner {
+  id        String   @id @default(cuid())
+  message   String
+  href      String?
+  variant   String   @default("info") // info | warn | success
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- Usage stats ----------
+
+model UsageEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  guestId   String?
+  apiKeyId  String?
+  pipeline  Pipeline
+  success   Boolean
+  durationMs Int?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([pipeline, createdAt])
+}
