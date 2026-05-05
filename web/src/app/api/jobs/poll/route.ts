@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { publicFileUrl } from "@/lib/api-client";
+import { publicUrlForKey } from "@/lib/blob-storage";
 import { getCurrentUser } from "@/lib/auth";
 import { getGuestId } from "@/lib/guest";
 
@@ -26,8 +26,8 @@ export async function GET(req: NextRequest) {
       id: j.id,
       status: j.status,
       pipeline: j.pipeline,
-      inputUrl: publicFileUrl(j.inputKey),
-      outputUrl: j.outputKey ? publicFileUrl(j.outputKey) : undefined,
+      inputUrl: publicUrlForKey(j.inputKey),
+      outputUrl: publicUrlForKey(j.outputKey),
       errorMessage: j.errorMessage ?? undefined,
       createdAt: j.createdAt.toISOString(),
       fileName: j.inputKey.split("/").pop() ?? j.inputKey,

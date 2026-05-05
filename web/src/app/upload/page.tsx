@@ -1,12 +1,12 @@
-import { getEnabledPipelines, getLimits } from "@/lib/content";
+import { getEnabledPipelinesSafe, getLimitsSafe } from "@/lib/content";
 import { UploadStudio } from "@/components/upload-studio";
 
 export const metadata = { title: "Upload" };
 
 export default async function UploadPage() {
   const [enabled, limits] = await Promise.all([
-    getEnabledPipelines(),
-    getLimits(),
+    getEnabledPipelinesSafe(),
+    getLimitsSafe(),
   ]);
   return (
     <section className="container py-10">

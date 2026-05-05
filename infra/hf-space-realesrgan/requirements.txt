@@ -1,0 +1,10 @@
+gradio>=4.0.0
+numpy
+Pillow
+torch
+torchvision
+realesrgan
+basicsr==1.4.2
+gfpgan
+rembg[gpu]
+opencv-python-headless

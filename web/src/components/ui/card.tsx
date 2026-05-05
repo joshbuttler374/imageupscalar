@@ -6,7 +6,7 @@ export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
     <div
       ref={ref}
       className={cn(
-        "rounded-xl border border-border bg-bg-elevated/70 backdrop-blur-md shadow-sm",
+        "rounded-2xl border border-border bg-bg-elevated shadow-soft",
         className,
       )}
       {...props}
@@ -20,7 +20,7 @@ export const CardHeader = ({ className, ...p }: React.HTMLAttributes<HTMLDivElem
 );
 
 export const CardTitle = ({ className, ...p }: React.HTMLAttributes<HTMLHeadingElement>) => (
-  <h3 className={cn("text-base font-semibold text-white", className)} {...p} />
+  <h3 className={cn("text-base font-semibold text-fg", className)} {...p} />
 );
 
 export const CardDescription = ({ className, ...p }: React.HTMLAttributes<HTMLParagraphElement>) => (

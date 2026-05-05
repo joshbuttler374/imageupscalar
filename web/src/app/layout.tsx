@@ -33,7 +33,7 @@ export default async function RootLayout({
 }) {
   const banner = await getActiveBanner();
   return (
-    <html lang="en" className="dark">
+    <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen antialiased">
         <Providers>
           {banner ? (

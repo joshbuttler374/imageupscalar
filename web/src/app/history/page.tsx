@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatBytes, formatRelative } from "@/lib/utils";
-import { publicFileUrl } from "@/lib/api-client";
+import { publicUrlForKey } from "@/lib/blob-storage";
 import { Download } from "lucide-react";
 import { DeleteJobButton } from "@/components/delete-job-button";
 
@@ -59,14 +59,23 @@ export default async function History() {
             <Card key={j.id}>
               <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
                 <div className="flex items-center gap-4 min-w-0">
-                  <div className="h-12 w-12 rounded-md overflow-hidden bg-bg/60 border border-border">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={publicFileUrl(j.inputKey)}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
+                  {(() => {
+                    const inputUrl = publicUrlForKey(j.inputKey);
+                    return (
+                      <div className="h-12 w-12 rounded-md overflow-hidden bg-bg/60 border border-border flex items-center justify-center text-[10px] text-muted-fg">
+                        {inputUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={inputUrl}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span>inline</span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <div className="min-w-0">
                     <div className="text-sm font-medium truncate">
                       {j.pipeline.replace("_", " ")}
@@ -79,14 +88,17 @@ export default async function History() {
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge status={j.status} />
-                  {j.outputKey && j.status === "COMPLETED" ? (
-                    <Button asChild size="sm" variant="secondary">
-                      <a href={publicFileUrl(j.outputKey)} download>
-                        <Download className="h-4 w-4" />
-                        Download
-                      </a>
-                    </Button>
-                  ) : null}
+                  {(() => {
+                    const outputUrl = publicUrlForKey(j.outputKey);
+                    return outputUrl && j.status === "COMPLETED" ? (
+                      <Button asChild size="sm" variant="secondary">
+                        <a href={outputUrl} download>
+                          <Download className="h-4 w-4" />
+                          Download
+                        </a>
+                      </Button>
+                    ) : null;
+                  })()}
                   <DeleteJobButton id={j.id} />
                 </div>
               </CardContent>

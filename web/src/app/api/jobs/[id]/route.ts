@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getGuestId } from "@/lib/guest";
-import { publicFileUrl } from "@/lib/api-client";
+import { publicUrlForKey, deleteKeys } from "@/lib/blob-storage";
 
 export async function GET(
   _req: NextRequest,
@@ -21,8 +21,8 @@ export async function GET(
     id: job.id,
     status: job.status,
     pipeline: job.pipeline,
-    inputUrl: publicFileUrl(job.inputKey),
-    outputUrl: job.outputKey ? publicFileUrl(job.outputKey) : undefined,
+    inputUrl: publicUrlForKey(job.inputKey),
+    outputUrl: publicUrlForKey(job.outputKey),
     errorMessage: job.errorMessage ?? undefined,
     createdAt: job.createdAt.toISOString(),
     fileName: job.inputKey.split("/").pop() ?? job.inputKey,
@@ -44,20 +44,10 @@ export async function DELETE(
   });
   if (!job) return new NextResponse("not found", { status: 404 });
 
-  // Hard-delete from storage via FastAPI internal endpoint.
-  await fetch(
-    `${process.env.API_BASE_URL ?? "http://localhost:8000"}/internal/delete`,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-internal-token": process.env.INTERNAL_API_TOKEN ?? "change-me",
-      },
-      body: JSON.stringify({
-        keys: [job.inputKey, job.outputKey].filter(Boolean),
-      }),
-    },
-  ).catch(() => {});
+  // Hard-delete from configured storage backend (Supabase, etc.). Keys with
+  // the "inline:" prefix are placeholders for stateless responses and don't
+  // need a remote delete.
+  await deleteKeys([job.inputKey, job.outputKey]);
 
   await prisma.job.update({
     where: { id: job.id },

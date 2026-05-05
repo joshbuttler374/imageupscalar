@@ -2,37 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ---- Light theme (default, matches imgupscaler.ai) ---- */
 :root {
+  color-scheme: light;
+  --bg: 240 244 248;             /* page bg #F0F4F8 */
+  --bg-elevated: 255 255 255;     /* card bg */
+  --bg-subtle: 232 240 248;       /* sky-50 ish */
+  --fg: 17 24 39;                 /* gray-900 */
+  --border: 226 232 240;          /* slate-200 */
+  --border-strong: 203 213 225;   /* slate-300 */
+  --accent: 8 145 178;            /* cyan-600 */
+  --accent-fg: 255 255 255;
+  --accent-hover: 14 116 144;     /* cyan-700 */
+  --accent-grad-from: 6 182 212;  /* cyan-500 */
+  --accent-grad-to: 14 165 233;   /* sky-500 */
+  --muted: 100 116 139;           /* slate-500 */
+  --muted-fg: 71 85 105;          /* slate-600 */
+}
+
+/* ---- Dark theme ---- */
+html.dark {
   color-scheme: dark;
+  --bg: 11 15 25;                  /* #0B0F19 */
+  --bg-elevated: 17 24 39;         /* #111827 */
+  --bg-subtle: 15 23 42;           /* slate-900 */
+  --fg: 243 244 246;               /* gray-100 */
+  --border: 51 65 85;              /* slate-700, brighter so it's visible */
+  --border-strong: 71 85 105;      /* slate-600 */
+  --accent: 34 211 238;            /* cyan-400 */
+  --accent-fg: 8 51 68;
+  --accent-hover: 6 182 212;       /* cyan-500 */
+  --accent-grad-from: 34 211 238;  /* cyan-400 */
+  --accent-grad-to: 56 189 248;    /* sky-400 */
+  --muted: 148 163 184;            /* slate-400 */
+  --muted-fg: 203 213 225;         /* slate-300 */
 }
 
 html,
 body {
-  background: #0b0f19;
-  color: #f3f4f6;
+  background: rgb(var(--bg));
+  color: rgb(var(--fg));
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
+/* Subtle hero background shapes (light theme = pale blue tint, dark = purple) */
 body {
   background-image:
-    radial-gradient(ellipse 80% 60% at 50% -10%, rgba(124, 58, 237, 0.18), transparent 60%),
-    radial-gradient(ellipse 70% 50% at 80% 30%, rgba(59, 130, 246, 0.10), transparent 60%);
+    radial-gradient(ellipse 70% 50% at 20% -5%, rgb(var(--accent-grad-from) / 0.08), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 90% 0%, rgb(var(--accent-grad-to) / 0.06), transparent 60%);
   background-attachment: fixed;
 }
 
 ::selection {
-  background: rgba(139, 92, 246, 0.4);
-  color: #fff;
+  background: rgb(var(--accent) / 0.3);
+  color: rgb(var(--fg));
 }
 
 .glass {
-  background: rgba(17, 24, 39, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgb(var(--bg-elevated) / 0.85);
+  border: 1px solid rgb(var(--border));
   backdrop-filter: blur(14px);
 }
 
 .gradient-text {
-  background: linear-gradient(135deg, #a78bfa 0%, #60a5fa 100%);
+  background: linear-gradient(
+    135deg,
+    rgb(var(--accent-grad-from)) 0%,
+    rgb(var(--accent-grad-to)) 100%
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -41,9 +78,9 @@ body {
 .shimmer {
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.04) 0%,
-    rgba(255, 255, 255, 0.10) 50%,
-    rgba(255, 255, 255, 0.04) 100%
+    rgb(var(--bg-subtle) / 0.5) 0%,
+    rgb(var(--bg-subtle)) 50%,
+    rgb(var(--bg-subtle) / 0.5) 100%
   );
   background-size: 200% 100%;
   animation: shimmer 2s linear infinite;
@@ -60,6 +97,11 @@ body {
   height: 8px;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--border-strong) / 0.6);
   border-radius: 8px;
+}
+
+/* React-compare-slider handle re-skin */
+[data-rcs="root-container"] [data-rcs="handle-container"] svg {
+  stroke: rgb(var(--accent));
 }

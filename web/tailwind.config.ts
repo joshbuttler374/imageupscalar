@@ -12,22 +12,25 @@ const config: Config = {
     extend: {
       colors: {
         bg: {
-          DEFAULT: "#0B0F19",
-          elevated: "#111827",
-          glass: "rgba(17,24,39,0.6)",
+          DEFAULT: "rgb(var(--bg) / <alpha-value>)",
+          elevated: "rgb(var(--bg-elevated) / <alpha-value>)",
+          subtle: "rgb(var(--bg-subtle) / <alpha-value>)",
+        },
+        fg: {
+          DEFAULT: "rgb(var(--fg) / <alpha-value>)",
         },
         border: {
-          DEFAULT: "rgba(255,255,255,0.08)",
-          strong: "rgba(255,255,255,0.16)",
+          DEFAULT: "rgb(var(--border) / <alpha-value>)",
+          strong: "rgb(var(--border-strong) / <alpha-value>)",
         },
         accent: {
-          from: "#7c3aed",
-          to: "#3b82f6",
-          DEFAULT: "#8b5cf6",
+          DEFAULT: "rgb(var(--accent) / <alpha-value>)",
+          fg: "rgb(var(--accent-fg) / <alpha-value>)",
+          hover: "rgb(var(--accent-hover) / <alpha-value>)",
         },
         muted: {
-          DEFAULT: "#6b7280",
-          fg: "#9ca3af",
+          DEFAULT: "rgb(var(--muted) / <alpha-value>)",
+          fg: "rgb(var(--muted-fg) / <alpha-value>)",
         },
       },
       fontFamily: {
@@ -36,12 +39,11 @@ const config: Config = {
       },
       backgroundImage: {
         "accent-gradient":
-          "linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%)",
-        "hero-radial":
-          "radial-gradient(ellipse at top, rgba(124,58,237,0.20), transparent 60%)",
+          "linear-gradient(135deg, rgb(var(--accent-grad-from)) 0%, rgb(var(--accent-grad-to)) 100%)",
       },
       boxShadow: {
-        glow: "0 0 40px -10px rgba(124,58,237,0.55)",
+        glow: "0 0 40px -10px rgb(var(--accent) / 0.55)",
+        soft: "0 4px 24px -6px rgb(0 0 0 / 0.08), 0 2px 8px -2px rgb(0 0 0 / 0.04)",
       },
       keyframes: {
         "fade-in": {
