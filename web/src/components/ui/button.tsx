@@ -11,12 +11,12 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-accent-gradient text-white shadow-glow hover:shadow-[0_0_55px_-10px_rgba(124,58,237,0.7)]",
+          "bg-accent-gradient text-white shadow-soft hover:brightness-110 active:brightness-95",
         outline:
-          "border border-border-strong bg-transparent text-white/90 hover:bg-white/5",
-        ghost: "text-white/80 hover:bg-white/5",
+          "border border-border-strong bg-transparent text-fg hover:bg-bg-subtle",
+        ghost: "text-fg/80 hover:bg-bg-subtle hover:text-fg",
         secondary:
-          "bg-bg-elevated text-white/90 border border-border hover:bg-white/5",
+          "bg-bg-elevated text-fg border border-border hover:bg-bg-subtle",
         destructive:
           "bg-red-500/90 text-white hover:bg-red-500",
         link: "text-accent underline-offset-4 hover:underline",
@@ -25,6 +25,7 @@ const buttonVariants = cva(
         sm: "h-8 px-3",
         md: "h-10 px-4",
         lg: "h-12 px-6 text-base",
+        xl: "h-14 px-8 text-base rounded-full",
         icon: "h-9 w-9",
       },
     },

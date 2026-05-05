@@ -233,24 +233,24 @@ export function UploadStudio({
           <div className="text-xs text-muted-fg space-y-1">
             <div>
               <Badge variant="outline">Batch</Badge> up to{" "}
-              <span className="text-white">{limits.maxBatchUser}</span> images
+              <span className="text-fg">{limits.maxBatchUser}</span> images
               per submit.
             </div>
             <div>
               <Badge variant="outline">Max size</Badge>{" "}
-              <span className="text-white">{limits.maxFileSizeMb} MB</span> per
+              <span className="text-fg">{limits.maxFileSizeMb} MB</span> per
               file.
             </div>
             <div>
               <Badge variant="outline">Rate</Badge>{" "}
-              <span className="text-white">{limits.userPerHour}</span>/hr signed
+              <span className="text-fg">{limits.userPerHour}</span>/hr signed
               in,{" "}
-              <span className="text-white">{limits.guestPerHour}</span>/hr guest.
+              <span className="text-fg">{limits.guestPerHour}</span>/hr guest.
             </div>
           </div>
 
           {error ? (
-            <div className="flex gap-2 items-start text-xs text-amber-300">
+            <div className="flex gap-2 items-start text-xs text-amber-600 dark:text-amber-300">
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
@@ -265,11 +265,11 @@ export function UploadStudio({
             "rounded-2xl border-2 border-dashed transition-colors p-10 text-center cursor-pointer",
             isDragActive
               ? "border-accent bg-accent/10"
-              : "border-border-strong bg-bg-elevated/50 hover:bg-bg-elevated",
+              : "border-border-strong bg-bg-elevated hover:bg-bg-subtle",
           )}
         >
           <input {...getInputProps()} />
-          <div className="grid h-14 w-14 place-items-center mx-auto rounded-xl bg-accent-gradient shadow-glow">
+          <div className="grid h-14 w-14 place-items-center mx-auto rounded-xl bg-accent-gradient shadow-soft">
             {submitting ? (
               <Loader2 className="h-6 w-6 text-white animate-spin" />
             ) : (
@@ -308,7 +308,7 @@ function JobCard({
   const isDone = job.status === "COMPLETED" && job.outputUrl;
   return (
     <Card>
-      <div className="aspect-video w-full overflow-hidden rounded-t-xl bg-black/40">
+      <div className="aspect-video w-full overflow-hidden rounded-t-2xl bg-bg-subtle">
         {isDone ? (
           <ReactCompareSlider
             itemOne={
@@ -337,7 +337,7 @@ function JobCard({
       <CardContent className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="truncate text-sm font-medium text-white">
+            <div className="truncate text-sm font-medium text-fg">
               {job.fileName}
             </div>
             <div className="text-xs text-muted-fg">
@@ -355,8 +355,8 @@ function JobCard({
                   <span
                     className={
                       job.provider === "sharp"
-                        ? "text-amber-300"
-                        : "text-emerald-300"
+                        ? "text-amber-600 dark:text-amber-300"
+                        : "text-emerald-600 dark:text-emerald-300"
                     }
                     title={
                       job.provider === "sharp"
@@ -401,7 +401,7 @@ function JobCard({
             onClick={() => onDelete(job.id)}
             aria-label="Delete"
           >
-            <Trash2 className="h-4 w-4 text-red-400" />
+            <Trash2 className="h-4 w-4 text-red-500" />
           </Button>
         </div>
       </CardContent>
